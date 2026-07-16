@@ -25,6 +25,9 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
+import torch
+from chronos import ChronosPipeline
+
 from statsmodels.graphics.tsaplots import plot_acf
 from statsmodels.graphics.gofplots import qqplot
 
@@ -67,6 +70,17 @@ WEEKLY_PERIOD = 168
 # Use final 14 days as the test set
 TEST_STEPS = 14 * 24
 
+# ------------------------------------------------------------
+# Chronos Model
+# ------------------------------------------------------------
+
+print("Loading Chronos model...")
+
+chronos_pipeline = ChronosPipeline.from_pretrained(
+    "amazon/chronos-t5-small"
+)
+
+print("Chronos model loaded.")
 
 # ------------------------------------------------------------
 # 1. Load and prepare data
@@ -401,34 +415,33 @@ def forecast_feature_model(model, X_test, index):
 # 6. Foundation model placeholder
 # ------------------------------------------------------------
 
-def forecast_foundation_model_placeholder(y_train, horizon, index):
+def forecast_foundation_model(y_train, horizon, index):
     """
-    Placeholder for a foundation-model forecast.
-
-    Students should replace this with Chronos, TimesFM, or TimeGPT.
-
-    For the demo pipeline, this returns the daily seasonal naive forecast.
-    This allows the whole pipeline to run before students add the actual
-    foundation model.
-
-    Example replacements:
-        - Chronos-2
-        - TimeGPT
-        - TimesFM
+    Forecast using Chronos foundation model.
     """
 
-    print(
-        "\nFoundation model placeholder used. "
-        "Replace this function with Chronos, TimesFM, or TimeGPT."
+    print("\nRunning Chronos Foundation Model...")
+
+    context = torch.tensor(
+        y_train.values,
+        dtype=torch.float32,
     )
 
-    return seasonal_naive_forecast(
-        y_train=y_train,
-        horizon=horizon,
-        index=index,
-        seasonality=DAILY_PERIOD,
-    ).rename("foundation_placeholder")
+    samples = chronos_pipeline.predict(
+        context,
+        prediction_length=horizon,
+    )
 
+    # samples shape:
+    # (1, num_samples, prediction_length)
+
+    forecast = samples.mean(dim=1).squeeze().cpu().numpy()
+
+    return pd.Series(
+        forecast,
+        index=index,
+        name="chronos",
+    )
 
 # ------------------------------------------------------------
 # 7. Plotting
@@ -613,11 +626,11 @@ def run_pipeline():
     # Foundation model placeholder
     # --------------------------------------------------------
 
-    forecasts["foundation_model"] = forecast_foundation_model_placeholder(
-        y_train=train,
-        horizon=horizon,
-        index=test.index,
-    )
+    forecasts["foundation_model"] = forecast_foundation_model(
+    y_train=train,
+    horizon=horizon,
+    index=test.index,
+)
 
     # --------------------------------------------------------
     # Evaluation
